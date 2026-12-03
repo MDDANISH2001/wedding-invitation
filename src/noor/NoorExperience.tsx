@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fxConfig } from "../config/env";
 import { GUEST, VIEW, wedding } from "../config/wedding";
 import { onOpenGesture } from "../lib/opening";
+import { dua } from "../fx/dua";
 import { DuaPlayer } from "../components/extras/DuaPlayer";
 import { FloatingActions } from "./FloatingActions";
 import { Backdrop } from "./Backdrop";
@@ -13,6 +14,8 @@ import { buildScenes } from "./scenes";
 import "./noor.css";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+/** The opening screen starts the film by itself after this long, if nobody taps. */
+const AUTO_BEGIN_MS = 2000;
 const FONTS = [
   "700 40px 'Cinzel Decorative'",
   "600 20px 'Cinzel'",
@@ -80,13 +83,27 @@ export default function NoorExperience() {
     if (phase === "details") window.scrollTo(0, 0);
   }, [phase]);
 
-  const begin = () => {
+  // auto = started by the timer, not a tap: browsers allow vibration, motion
+  // sensors and (usually) sound only after a tap, so only try the dua, which
+  // falls back to its "Play the dua" button if the browser blocks it
+  const begin = (auto = false) => {
     if (!fontsReady) return;
-    onOpenGesture();
+    if (auto) {
+      if (fxConfig.dua && fxConfig.duaAutoplay) dua.play();
+    } else onOpenGesture();
     sparkBurst(window.innerWidth / 2, window.innerHeight * 0.45, 34, 200);
     setIdx(0);
     setPhase("film");
   };
+
+  // nobody tapped "Tap to begin" within 3 seconds: start the film anyway
+  useEffect(() => {
+    if (phase !== "intro" || !fontsReady) return;
+    const t = window.setTimeout(() => begin(true), AUTO_BEGIN_MS);
+    return () => window.clearTimeout(t);
+    // begin only reads fontsReady, which is already in the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, fontsReady]);
 
   const replay = () => {
     setIdx(0);
@@ -102,7 +119,7 @@ export default function NoorExperience() {
           <motion.button
             key="intro"
             type="button"
-            onClick={begin}
+            onClick={() => begin()}
             aria-label="Begin the invitation"
             className="fixed inset-0 z-10 flex cursor-pointer flex-col items-center justify-center px-6 pb-[18vh] text-center"
             initial={{ opacity: 0 }}
